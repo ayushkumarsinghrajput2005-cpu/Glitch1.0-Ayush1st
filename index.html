@@ -1,0 +1,1655 @@
+
+---
+
+#### **Frontend Code (HTML & JavaScript)**
+
+This code provides a basic user interface to interact with the backend.
+
+**`templates/index.html`**
+```html
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CogniLecture</title>
+    <style>
+        /* Add some basic styling for a polished look */
+        body { font-family: sans-serif; max-width: 800px; margin: auto; padding: 20px; }
+        #results { margin-top: 20px; border: 1px solid #ccc; padding: 15px; }
+        .timestamp { cursor: pointer; color: blue; text-decoration: underline; }
+    </style>
+</head>
+<body>
+    <h1>CogniLecture - AI-Powered Video Notes</h1>
+    
+    <!-- Video Player (for demo purposes) -->
+    <video id="videoPlayer" width="100%" controls></video>
+
+    <!-- Note Taking Area -->
+    <div>
+        <textarea id="noteInput" rows="5" style="width: 100%;" placeholder="Take notes here..."></textarea>
+        <button id="addTimestampBtn">Add Timestamp</button>
+    </div>
+# app.py
+from flask import Flask, render_template, request, jsonify
+import assemblyai as aai
+import os
+
+app = Flask(__name__)
+
+# --- IMPORTANT ---
+# Get your free API key from assemblyai.com
+# For a hackathon, you can hardcode it here.
+# For production, use environment variables.
+aai.settings.api_key = "YOUR_ASSEMBLYAI_API_KEY" 
+
+@app.route('/')
+def index():
+    """Renders the main page."""
+    return render_template('index.html')
+
+@app.route('/process_video', methods=['POST'])
+def process_video():
+    """
+    Receives a video URL, transcribes it using AssemblyAI, 
+    and returns the transcript, timestamped words, and AI summaries.
+    """
+    data = request.get_json()
+    video_url = data.get('video_url')
+
+    if not video_url:
+        return jsonify({'error': 'Video URL is required.'}), 400
+
+    try:
+        # Configure AssemblyAI to generate summaries ("auto_highlights")
+        config = aai.TranscriptionConfig(auto_highlights=True)
+        
+        transcriber = aai.Transcriber()
+        transcript = transcriber.transcribe(video_url, config)
+
+        if transcript.status == aai.TranscriptStatus.error:
+            return jsonify({'error': transcript.error}), 500
+
+        # Prepare the data for the frontend
+        highlights = [highlight.text for highlight in transcript.auto_highlights.results]
+        
+        words = []
+        for word in transcript.words:
+            words.append({
+                "text": word.text,
+                "start": word.start, # in milliseconds
+                "end": word.end
+            })
+
+        return jsonify({
+            'transcript_text': transcript.text,
+            'highlights': highlights,
+            'words': words
+        })
+
+    except Exception as e:
+        # Generic error handler for other issues (e.g., network)
+        return jsonify({'error': f"An unexpected error occurred: {str(e)}"}), 500
+
+if __name__ == '__main__':
+    # Use port 8080 to avoid conflicts with other services
+    app.run(debug=True, port=8080)
+    <hr>
+
+    <h2>AI-Generated Notes</h2>
+    <input type="text" id="youtubeUrl" placeholder="Enter YouTube URL here..." style="width: 70%;">
+    <button id="processBtn">Generate Smart Notes</button>
+
+    <div id="results">
+        <h3>Transcript:</h3>
+        <p id="transcript"></p>
+        <h3>Key Takeaways (Auto-Generated):</h3>
+        <ul id="highlights"></ul>
+    </div>
+
+    <script>
+        const videoPlayer = document.getElementById('videoPlayer');
+        const noteInput = document.getElementById('noteInput');
+        const addTimestampBtn = document.getElementById('addTimestampBtn');
+        const processBtn = document.getElementById('processBtn');
+        const youtubeUrlInput = document.getElementById('youtubeUrl');
+        
+        // --- Basic Note-Linker Functionality ---
+        addTimestampBtn.addEventListener('click', () => {
+            const currentTime = videoPlayer.currentTime;
+            const hours = Math.floor(currentTime / 3600);
+            const minutes = Math.floor((currentTime % 3600) / 60);
+            const seconds = Math.floor(currentTime % 60);
+            const formattedTime = `${hours.toString().padStart(2, '0')}:${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}`;
+            
+            noteInput.value += `\n[${formattedTime}] - `;
+        });
+
+        // --- AI-Powered "Wow" Factor ---
+        processBtn.addEventListener('click', async () => {
+            const video_url = youtubeUrlInput.value;
+            const response = await fetch('/process_video', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ video_url })
+            });
+
+            const data = await response.json();
+
+            if (data.error) {
+                alert('Error: ' + data.error);
+                return;
+            }
+
+            // Display Transcript with clickable timestamps
+            const transcriptEl = document.getElementById('transcript');
+            transcriptEl.innerHTML = ''; // Clear previous
+            data.words.forEach(word => {
+                const span = document.createElement('span');
+                span.textContent = word.text + ' ';
+                span.className = 'timestamp';
+                span.dataset.start = word.start / 1000; // convert ms to seconds
+                span.onclick = () => {
+                    // This is a simplified jump-to-time. 
+                    // A real implementation would need to handle loading the video first.
+                    console.log("Jumping to:", span.dataset.start);
+                    // For a demo, you can manually set the video source and then jump.
+                    // videoPlayer.currentTime = span.dataset.start;
+                };
+                transcriptEl.appendChild(span);
+            });
+
+            // Display AI-generated highlights
+            const highlightsEl = document.getElementById('highlights');
+            highlightsEl.innerHTML = ''; // Clear previous
+            data.highlights.forEach(text => {
+                const li = document.createElement('li');
+                li.textContent = text;
+                highlightsEl.appendChild(li);
+            });
+        });
+    </script>
+</body>
+</html>
+/* static/style.css */
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+
+:root {
+    --bg-color: #1a1a1d;
+    --primary-color: #27272b;
+    --secondary-color: #4e4e50;
+    --accent-color: #00a8e8;
+    --text-color: #f5f5f5;
+    --border-radius: 8px;
+}
+
+body {
+    font-family: 'Inter', sans-serif;
+    background-color: var(--bg-color);
+    color: var(--text-color);
+    margin: 0;
+    padding: 2rem;
+    display: flex;
+    justify-content: center;
+}
+
+.container {
+    width: 100%;
+    max-width: 1200px;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 2rem;
+}
+
+header {
+    grid-column: 1 / -1;
+    text-align: center;
+    border-bottom: 1px solid var(--secondary-color);
+    padding-bottom: 1rem;
+}
+
+header h1 {
+    color: var(--accent-color);
+    margin: 0;
+}
+
+.video-section, .ai-section {
+    background-color: var(--primary-color);
+    padding: 1.5rem;
+    border-radius: var(--border-radius);
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+}
+
+.video-player-container {
+    width: 100%;
+    aspect-ratio: 16 / 9;
+    background-color: #000;
+    border-radius: var(--border-radius);
+    overflow: hidden;
+}
+
+#videoPlayer {
+    width: 100%;
+    height: 100%;
+    border: none;
+}
+
+textarea {
+    width: 100%;
+    box-sizing: border-box;
+    background-color: var(--secondary-color);
+    border: 1px solid var(--primary-color);
+    border-radius: var(--border-radius);
+    color: var(--text-color);
+    padding: 0.75rem;
+    font-family: 'Inter', sans-serif;
+    resize: vertical;
+    min-height: 100px;
+}
+
+.input-group {
+    display: flex;
+    gap: 0.5rem;
+}
+
+input[type="text"] {
+    flex-grow: 1;
+    background-color: var(--secondary-color);
+    border: 1px solid var(--primary-color);
+    color: var(--text-color);
+    padding: 0.75rem;
+    border-radius: var(--border-radius);
+}
+
+button {
+    background-color: var(--accent-color);
+    color: white;
+    border: none;
+    padding: 0.75rem 1.5rem;
+    border-radius: var(--border-radius);
+    cursor: pointer;
+    font-weight: 600;
+    transition: background-color 0.3s ease;
+}
+
+button:hover {
+    background-color: #0077b6;
+}
+
+button:disabled {
+    background-color: var(--secondary-color);
+    cursor: not-allowed;
+}
+
+.results-container {
+    overflow-y: auto;
+    flex-grow: 1;
+    padding-right: 10px; /* For scrollbar spacing */
+}
+
+h3 {
+    color: var(--accent-color);
+    margin-top: 0;
+}
+
+#transcript-container {
+    background-color: var(--secondary-color);
+    padding: 1rem;
+    border-radius: var(--border-radius);
+    line-height: 1.8;
+}
+
+.transcript-word {
+    cursor: pointer;
+    transition: background-color 0.2s, color 0.2s;
+    padding: 2px 4px;
+    border-radius: 4px;
+}
+
+.transcript-word:hover {
+    background-color: var(--accent-color);
+    color: white;
+}
+
+#highlights-container ul {
+    list-style-type: none;
+    padding: 0;
+    margin: 0;
+}
+
+#highlights-container li {
+    background-color: var(--secondary-color);
+    padding: 0.75rem;
+    border-radius: var(--border-radius);
+    margin-bottom: 0.5rem;
+}
+
+.loader {
+    display: none; /* Hidden by default */
+    text-align: center;
+    padding: 2rem;
+}
+/* static/style.css */
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+
+:root {
+    --bg-color: #1a1a1d;
+    --primary-color: #27272b;
+    --secondary-color: #4e4e50;
+    --accent-color: #00a8e8;
+    --text-color: #f5f5f5;
+    --border-radius: 8px;
+}
+
+body {
+    font-family: 'Inter', sans-serif;
+    background-color: var(--bg-color);
+    color: var(--text-color);
+    margin: 0;
+    padding: 2rem;
+    display: flex;
+    justify-content: center;
+}
+
+.container {
+    width: 100%;
+    max-width: 1200px;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 2rem;
+}
+
+header {
+    grid-column: 1 / -1;
+    text-align: center;
+    border-bottom: 1px solid var(--secondary-color);
+    padding-bottom: 1rem;
+}
+
+header h1 {
+    color: var(--accent-color);
+    margin: 0;
+}
+
+.video-section, .ai-section {
+    background-color: var(--primary-color);
+    padding: 1.5rem;
+    border-radius: var(--border-radius);
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+}
+
+.video-player-container {
+    width: 100%;
+    aspect-ratio: 16 / 9;
+    background-color: #000;
+    border-radius: var(--border-radius);
+    overflow: hidden;
+}
+
+#videoPlayer {
+    width: 100%;
+    height: 100%;
+    border: none;
+}
+
+textarea {
+    width: 100%;
+    box-sizing: border-box;
+    background-color: var(--secondary-color);
+    border: 1px solid var(--primary-color);
+    border-radius: var(--border-radius);
+    color: var(--text-color);
+    padding: 0.75rem;
+    font-family: 'Inter', sans-serif;
+    resize: vertical;
+    min-height: 100px;
+}
+
+.input-group {
+    display: flex;
+    gap: 0.5rem;
+}
+
+input[type="text"] {
+    flex-grow: 1;
+    background-color: var(--secondary-color);
+    border: 1px solid var(--primary-color);
+    color: var(--text-color);
+    padding: 0.75rem;
+    border-radius: var(--border-radius);
+}
+
+button {
+    background-color: var(--accent-color);
+    color: white;
+    border: none;
+    padding: 0.75rem 1.5rem;
+    border-radius: var(--border-radius);
+    cursor: pointer;
+    font-weight: 600;
+    transition: background-color 0.3s ease;
+}
+
+button:hover {
+    background-color: #0077b6;
+}
+
+button:disabled {
+    background-color: var(--secondary-color);
+    cursor: not-allowed;
+}
+
+.results-container {
+    overflow-y: auto;
+    flex-grow: 1;
+    padding-right: 10px; /* For scrollbar spacing */
+}
+
+h3 {
+    color: var(--accent-color);
+    margin-top: 0;
+}
+
+#transcript-container {
+    background-color: var(--secondary-color);
+    padding: 1rem;
+    border-radius: var(--border-radius);
+    line-height: 1.8;
+}
+
+.transcript-word {
+    cursor: pointer;
+    transition: background-color 0.2s, color 0.2s;
+    padding: 2px 4px;
+    border-radius: 4px;
+}
+
+.transcript-word:hover {
+    background-color: var(--accent-color);
+    color: white;
+}
+
+#highlights-container ul {
+    list-style-type: none;
+    padding: 0;
+    margin: 0;
+}
+
+#highlights-container li {
+    background-color: var(--secondary-color);
+    padding: 0.75rem;
+    border-radius: var(--border-radius);
+    margin-bottom: 0.5rem;
+}
+
+.loader {
+    display: none; /* Hidden by default */
+    text-align: center;
+    padding: 2rem;
+}// static/script.js
+document.addEventListener('DOMContentLoaded', () => {
+    // --- Element References ---
+    const videoPlayerContainer = document.getElementById('videoPlayerContainer');
+    const noteInput = document.getElementById('noteInput');
+    const addTimestampBtn = document.getElementById('addTimestampBtn');
+    const processBtn = document.getElementById('processBtn');
+    const youtubeUrlInput = document.getElementById('youtubeUrl');
+    const transcriptContainer = document.getElementById('transcript-container');
+    const highlightsList = document.getElementById('highlights-list');
+    const loader = document.getElementById('loader');
+    const resultsContainer = document.getElementById('results-container');
+    
+    let youtubePlayer; // Variable to hold the YouTube player instance
+
+    // --- Core Functions ---
+
+    /**
+     * Extracts the YouTube video ID from various URL formats.
+     * @param {string} url - The YouTube URL.
+     * @returns {string|null} The video ID or null if not found.
+     */
+    function getYouTubeID(url) {
+        const regex = /(?:https?:\/\/)?(?:www\.)?(?:youtube\.com\/(?:[^\/\n\s]+\/\S+\/|(?:v|e(?:mbed)?)\/|\S*?[?&]v=)|youtu\.be\/)([a-zA-Z0-9_-]{11})/;
+        const match = url.match(regex);
+        return match ? match[1] : null;
+    }
+
+    /**
+     * Loads a YouTube video into the player.
+     * @param {string} videoId - The YouTube video ID.
+     */
+    function loadVideo(videoId) {
+        videoPlayerContainer.innerHTML = `<iframe id="videoPlayer" src="https://www.youtube.com/embed/${videoId}?enablejsapi=1" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen></iframe>`;
+        // We can't directly control a cross-origin iframe.
+        // For full control, we would use the YouTube Iframe Player API.
+        // For this hackathon, just loading it is sufficient for the demo.
+    }
+
+    /**
+     * Formats seconds into a HH:MM:SS string.
+     * @param {number} totalSeconds - The total seconds to format.
+     * @returns {string} The formatted time string.
+     */
+    function formatTime(totalSeconds) {
+        const hours = Math.floor(totalSeconds / 3600).toString().padStart(2, '0');
+        const minutes = Math.floor((totalSeconds % 3600) / 60).toString().padStart(2, '0');
+        const seconds = Math.floor(totalSeconds % 60).toString().padStart(2, '0');
+        return `${hours}:${minutes}:${seconds}`;
+    }
+    
+    // --- Event Listeners ---
+
+    addTimestampBtn.addEventListener('click', () => {
+        // This is a placeholder as direct iframe control is complex without the full API.
+        // In a real app, this would get the current time from the player API.
+        const placeholderTime = formatTime(Math.random() * 600); // Random time for demo
+        noteInput.value += `\n[${placeholderTime}] - `;
+        noteInput.focus();
+    });
+
+    processBtn.addEventListener('click', async () => {
+        const video_url = youtubeUrlInput.value.trim();
+        const videoId = getYouTubeID(video_url);
+
+        if (!videoId) {
+            alert('Please enter a valid YouTube URL.');
+            return;
+        }
+
+        // --- UI Updates: Start Processing ---
+        processBtn.disabled = true;
+        processBtn.textContent = 'Processing...';
+        loader.style.display = 'block';
+        resultsContainer.style.display = 'none'; // Hide old results
+        transcriptContainer.innerHTML = '';
+        highlightsList.innerHTML = '';
+
+        loadVideo(videoId); // Load the video for context
+
+        try {
+            // --- API Call ---
+            const response = await fetch('/process_video', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ video_url })
+            });
+
+            if (!response.ok) {
+                const errorData = await response.json();
+                throw new Error(errorData.error || `HTTP error! Status: ${response.status}`);
+            }
+
+            const data = await response.json();
+
+            // --- UI Updates: Display Results ---
+
+            // 1. Create clickable transcript
+            data.words.forEach(word => {
+                const span = document.createElement('span');
+                span.textContent = word.text + ' ';
+                span.className = 'transcript-word';
+                // We can't jump to the time in a simple iframe, so this is for show.
+                // In a full app with the YT API, this would be: player.seekTo(word.start / 1000)
+                span.onclick = () => console.log(`Seek to ${word.start / 1000}s`);
+                transcriptContainer.appendChild(span);
+            });
+
+            // 2. Display AI-generated highlights
+            if(data.highlights.length > 0) {
+                data.highlights.forEach(text => {
+                    const li = document.createElement('li');
+                    li.textContent = text;
+                    highlightsList.appendChild(li);
+                });
+            } else {
+                const li = document.createElement('li');
+                li.textContent = "No key takeaways were automatically generated for this video.";
+                highlightsList.appendChild(li);
+            }
+            
+        } catch (error) {
+            alert('An error occurred: ' + error.message);
+            console.error('Fetch error:', error);
+        } finally {
+            // --- UI Updates: Finish Processing ---
+            processBtn.disabled = false;
+            processBtn.textContent = 'Generate Smart Notes';
+            loader.style.display = 'none';
+            resultsContainer.style.display = 'block'; // Show new results
+        }
+    });
+});<!-- templates/index.html -->
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CogniLecture - AI Video Notes</title>
+    <!-- Link to the CSS file -->
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>CogniLecture</h1>
+            <p>Transform YouTube lectures into searchable, summarized notes.</p>
+        </header>
+
+        <section class="video-section">
+            <h3>1. Your Video & Notes</h3>
+            <div class="video-player-container" id="videoPlayerContainer">
+                <!-- YouTube player will be embedded here -->
+            </div>
+            <textarea id="noteInput" placeholder="Manually take notes here..."></textarea>
+            <button id="addTimestampBtn">Add Timestamp (Demo)</button>
+        </section>
+
+        <section class="ai-section">
+            <h3>2. Generate AI Smart Notes</h3>
+            <div class="input-group">
+                <input type="text" id="youtubeUrl" placeholder="Paste a YouTube lecture URL...">
+                <button id="processBtn">Generate Smart Notes</button>
+            </div>
+            
+            <div class="loader" id="loader">
+                <p>🤖 AI is thinking... This may take a moment.</p>
+            </div>
+
+            <div class="results-container" id="results-container" style="display: none;">
+                <div id="highlights-container">
+                    <h3>Key Takeaways</h3>
+                    <ul id="highlights-list">
+                        <!-- AI highlights will be inserted here -->
+                    </ul>
+                </div>
+                <hr>
+                <div>
+                    <h3>Clickable Transcript</h3>
+                    <div id="transcript-container">
+                        <!-- Transcript words will be inserted here -->
+                    </div>
+                </div>
+            </div>
+        </section>
+    </div>
+
+    <!-- Link to the JavaScript file -->
+    <script src="{{ url_for('static', filename='script.js') }}"></script>
+</body>
+</html><!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Lecture Video Note-Linker</title>
+  <style>
+    body { font-family: Arial, sans-serif; margin: 20px; }
+    video { width: 100%; max-width: 600px; margin-bottom: 10px; }
+    textarea { width: 100%; height: 80px; margin-top: 10px; }
+    button { margin-top: 10px; padding: 8px 12px; }
+    ul { list-style: none; padding: 0; }
+    li { margin: 8px 0; }
+    .timestamp { color: blue; cursor: pointer; text-decoration: underline; }
+  </style>
+</head>
+<body>
+
+  <h2>Lecture Video Note-Linker</h2>
+  <video id="lectureVideo" controls>
+    <source src="your-video.mp4" type="video/mp4">
+    Your browser does not support the video tag.
+  </video>
+
+  <textarea id="noteInput" placeholder="Write your note here..."></textarea><br>
+  <button onclick="addNote()">Add Note with Timestamp</button>
+
+  <h3>Linked Notes:</h3>
+  <ul id="noteList"></ul>
+
+  <script>
+    const video = document.getElementById('lectureVideo');
+    const noteInput = document.getElementById('noteInput');
+    const noteList = document.getElementById('noteList');
+
+    function formatTime(seconds) {
+      const min = Math.floor(seconds / 60);
+      const sec = Math.floor(seconds % 60);
+      return `${min}:${sec.toString().padStart(2, '0')}`;
+    }
+
+    function addNote() {
+      const noteText = noteInput.value.trim();
+      if (!noteText) return;
+
+      const timestamp = video.currentTime;
+      const formattedTime = formatTime(timestamp);
+
+      const li = document.createElement('li');
+      li.innerHTML = `<span class="timestamp" onclick="video.currentTime=${timestamp}">${formattedTime}</span>: ${noteText}`;
+      noteList.appendChild(li);
+
+      noteInput.value = '';
+    }
+  </script>
+
+</body>
+</html>
+CogniLecture/
+├── app.py
+├── templates/
+│   └── index.html
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>CogniLecture - AI-Powered Video Notes</title>
+  <style>
+    body { font-family: Arial, sans-serif; margin: 30px; }
+    input, button, textarea { margin-top: 10px; padding: 8px; width: 100%; }
+    .highlight { background-color: #ffffcc; padding: 5px; margin: 5px 0; }
+    .word { display: inline-block; margin: 2px; cursor: pointer; }
+  </style>
+</head>
+<body>
+
+  <h1>CogniLecture 🎓</h1>
+  <p>Enter a video URL to generate transcript and highlights:</p>
+  <input type="text" id="videoUrl" placeholder="Enter video URL here">
+  <button onclick="processVideo()">Process Video</button>
+
+  <h2>Transcript</h2>
+  <div id="transcript"></div>
+
+  <h2>Highlights</h2>
+  <div id="highlights"></div>
+
+  <h2>Timestamped Words</h2>
+  <div id="words"></div>
+
+  <script>
+    async function processVideo() {
+      const url = document.getElementById('videoUrl').value;
+      const response = await fetch('/process_video', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ video_url: url })
+      });
+
+      const data = await response.json();
+      if (data.error) {
+        alert(data.error);
+        return;
+      }
+
+      document.getElementById('transcript').innerText = data.transcript_text;
+
+      const highlightsDiv = document.getElementById('highlights');
+      highlightsDiv.innerHTML = '';
+      data.highlights.forEach(h => {
+        const div = document.createElement('div');
+        div.className = 'highlight';
+        div.innerText = h;
+        highlightsDiv.appendChild(div);
+      });
+
+      const wordsDiv = document.getElementById('words');
+      wordsDiv.innerHTML = '';
+      data.words.forEach(w => {
+        const span = document.createElement('span');
+        span.className = 'word';
+        span.innerText = w.text;
+        span.title = `Start: ${w.start}ms`;
+        wordsDiv.appendChild(span);
+      });
+    }
+  </script>
+
+</body>
+</html>
+from flask import Flask, render_template, request, jsonify
+import assemblyai as aai
+
+app = Flask(__name__)
+
+# Replace with your actual API key
+aai.settings.api_key = "YOUR_ASSEMBLYAI_API_KEY"
+
+@app.route('/')
+def index():
+    return render_template('index.html')
+
+@app.route('/process_video', methods=['POST'])
+def process_video():
+    data = request.get_json()
+    video_url = data.get('video_url')
+    if not video_url:
+        return jsonify({'error': 'Video URL is required.'}), 400
+
+    try:
+        config = aai.TranscriptionConfig(auto_highlights=True)
+        transcriber = aai.Transcriber()
+        transcript = transcriber.transcribe(video_url, config)
+
+        if transcript.status == aai.TranscriptStatus.error:
+            return jsonify({'error': transcript.error}), 500
+
+        highlights = [h.text for h in transcript.auto_highlights.results]
+        words = [{"text": w.text, "start": w.start, "end": w.end} for w in transcript.words]
+
+        return jsonify({
+            'transcript_text': transcript.text,
+            'highlights': highlights,
+            'words': words
+        })
+
+    except Exception as e:
+        return jsonify({'error': f"Unexpected error: {str(e)}"}), 500
+
+if __name__ == '__main__':
+    app.run(debug=True, port=8080)
+    <div style="margin-bottom: 20px;">
+  <h2>📚 Class 9 Maths – Number System ONE SHOT</h2>
+  <iframe width="720" height="405"
+    src="https://www.youtube.com/embed/mvJNnu5cLVQ"
+    title="Number System ONE SHOT | Class 9 Maths | Chapter 1"
+    frameborder="0"
+    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+    allowfullscreen>
+  </iframe>
+</div>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>CogniLecture – AI-Powered Video Notes</title>
+  <style>
+    body { font-family: Arial, sans-serif; margin: 30px; }
+    input, button, textarea { margin-top: 10px; padding: 8px; width: 100%; }
+    iframe { width: 100%; height: 405px; margin-bottom: 20px; }
+    .highlight, .note { background: #f0f8ff; padding: 8px; margin: 5px 0; border-radius: 4px; }
+    .timestamp { color: blue; cursor: pointer; font-weight: bold; }
+  </style>
+</head>
+<body>
+
+  <h1>CogniLecture 🎓</h1>
+
+  <!-- Embedded YouTube Video -->
+  <iframe id="ytplayer" src="https://www.youtube.com/embed/mvJNnu5cLVQ?enablejsapi=1" frameborder="0" allowfullscreen></iframe>
+
+  <!-- Note Input -->
+  <textarea id="noteInput" placeholder="Write your note here..."></textarea>
+  <button onclick="addNote()">Add Note with Timestamp</button>
+
+  <h2>📝 Linked Notes</h2>
+  <div id="noteList"></div>
+
+  <!-- Transcript Section -->
+  <h2>📜 Transcript</h2>
+  <input type="text" id="videoUrl" placeholder="Paste video URL for transcript">
+  <button onclick="processVideo()">Process Video</button>
+  <div id="transcript"></div>
+
+  <h2>✨ Highlights</h2>
+  <div id="highlights"></div>
+
+  <script>
+    let player;
+
+    // Load YouTube API
+    function onYouTubeIframeAPIReady() {
+      player = new YT.Player('ytplayer');
+    }
+
+    // Add note with timestamp
+    function addNote() {
+      const noteText = document.getElementById('noteInput').value.trim();
+      if (!noteText || !player) return;
+
+      const timestamp = Math.floor(player.getCurrentTime());
+      const formatted = `${Math.floor(timestamp / 60)}:${String(timestamp % 60).padStart(2, '0')}`;
+
+      const div = document.createElement('div');
+      div.className = 'note';
+      div.innerHTML = `<span class="timestamp" onclick="player.seekTo(${timestamp}, true)">${formatted}</span>: ${noteText}`;
+      document.getElementById('noteList').appendChild(div);
+
+      document.getElementById('noteInput').value = '';
+    }
+
+    // Process video for transcript
+    async function processVideo() {
+      const url = document.getElementById('videoUrl').value;
+      const res = await fetch('/process_video', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ video_url: url })
+      });
+      const data = await res.json();
+      if (data.error) return alert(data.error);
+
+      document.getElementById('transcript').innerText = data.transcript_text;
+
+      const highlightsDiv = document.getElementById('highlights');
+      highlightsDiv.innerHTML = '';
+      data.highlights.forEach(h => {
+        const div = document.createElement('div');
+        div.className = 'highlight';
+        div.innerText = h;
+        highlightsDiv.appendChild(div);
+      });
+    }
+
+    // Load YouTube API script
+    const tag = document.createElement('script');
+    tag.src = "https://www.youtube.com/iframe_api";
+    document.body.appendChild(tag);
+  </script>
+
+</body>
+</html>
+<!-- templates/index.html -->
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CogniLecture - AI Video Notes</title>
+    <!-- Link to the CSS file -->
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>CogniLecture</h1>
+            <p>Transform YouTube lectures into searchable, summarized notes.</p>
+        </header>
+
+        <section class="video-section">
+            <h3>1. Your Video & Notes</h3>
+            <div class="video-player-container" id="videoPlayerContainer">
+                <!-- 
+                  CHANGE 1: The video is now embedded by default.
+                  We are using the specific video ID: _Gk2us_f2x4
+                -->
+                <iframe id="videoPlayer" 
+                        src="https://www.youtube.com/embed/_Gk2us_f2x4?enablejsapi=1" 
+                        title="YouTube video player" 
+                        frameborder="0" 
+                        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" 
+                        allowfullscreen>
+                </iframe>
+            </div>
+            <textarea id="noteInput" placeholder="Manually take notes here..."></textarea>
+            <button id="addTimestampBtn">Add Timestamp (Demo)</button>
+        </section>
+
+        <section class="ai-section">
+            <h3>2. Generate AI Smart Notes</h3>
+            <div class="input-group">
+                <!-- 
+                  CHANGE 2: The input field is now pre-filled with the video URL.
+                  This makes it easy to demo with one click.
+                -->
+                <input type="text" 
+                       id="youtubeUrl" 
+                       placeholder="Paste a YouTube lecture URL..." 
+                       value="https://www.youtube.com/watch?v=_Gk2us_f2x4">
+                <button id="processBtn">Generate Smart Notes</button>
+            </div>
+            
+            <div class="loader" id="loader">
+                <p>🤖 AI is thinking... This may take a moment.</p>
+            </div>
+
+            <div class="results-container" id="results-container" style="display: none;">
+                <div id="highlights-container">
+                    <h3>Key Takeaways</h3>
+                    <ul id="highlights-list">
+                        <!-- AI highlights will be inserted here -->
+                    </ul>
+                </div>
+                <hr>
+                <div>
+                    <h3>Clickable Transcript</h3>
+                    <div id="transcript-container">
+                        <!-- Transcript words will be inserted here -->
+                    </div>
+                </div>
+            </div>
+        </section>
+    </div>
+
+    <!-- Link to the JavaScript file (no changes needed here) -->
+    <script src="{{ url_for('static', filename='script.js') }}"></script>
+</body>
+</html>
+<h2>📜 Transcript</h2>
+<div id="transcript"></div>
+// --- UI Updates: Display Results ---
+
+// 1. Create clickable transcript
+// ... THIS IS THE PART TO REPLACE ...
+
+// 2. Display AI-generated highlights
+// ...
+// --- UI Updates: Display Results ---
+
+// 1. Create clickable transcript
+// Clear any old transcript text first
+transcriptContainer.innerHTML = ''; 
+
+// Check if there are words to display
+if (data.words && data.words.length > 0) {
+    // Loop through each word from the AI data
+    data.words.forEach(word => {
+        // Create a <span> element for each word
+        const span = document.createElement('span');
+        
+        // Set its text content (e.g., "Hello ")
+        span.textContent = word.text + ' ';
+        
+        // Add the CSS class for styling and cursor
+        span.className = 'transcript-word';
+        
+        // Store the start time (in seconds) on the element itself
+        const startTimeInSeconds = word.start / 1000;
+        span.dataset.start = startTimeInSeconds;
+
+        // Add the click event listener
+        // FOR A HACKATHON DEMO: We can't actually control the YouTube
+        // iframe's time without the complex YouTube API. So for now,
+        // we will just log it to the console to prove it works.
+        // This is a key point to mention during your presentation!
+        span.addEventListener('click', () => {
+            console.log(`Word clicked! Would seek video to: ${startTimeInSeconds} seconds.`);
+            alert(`This word appears at ${formatTime(startTimeInSeconds)} in the video!`);
+        });
+        
+        // Add the new <span> to the container
+        transcriptContainer.appendChild(span);
+    });
+} else {
+    // If no words are returned, show the full text as a fallback
+    transcriptContainer.innerText = data.transcript_text || "Transcript could not be generated.";
+}
+
+
+// 2. Display AI-generated highlights
+// (The rest of your file stays the same)
+<!-- templates/index.html -->
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CogniLecture - AI Video Notes</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>CogniLecture</h1>
+            <p>Your intelligent video learning assistant.</p>
+        </header>
+
+        <section class="video-section">
+            <!-- This div will be replaced by the YouTube Player -->
+            <div id="player"></div>
+
+            <div class="note-taking-area">
+                <h3>Take Your Notes Here</h3>
+                <textarea id="noteInput" placeholder="Write your note..."></textarea>
+                <button id="addNoteBtn">Add Note with Timestamp</button>
+            </div>
+            
+            <div class="linked-notes-section">
+                <h3>🔗 Linked Notes</h3>
+                <div id="linkedNotesContainer">
+                    <!-- Your timestamped notes will appear here -->
+                </div>
+            </div>
+        </section>
+
+        <section class="ai-section">
+            <h3>🤖 AI Smart Notes</h3>
+            <div class="input-group">
+                 <!-- Pre-filled with the video from your screenshot -->
+                <input type="text" 
+                       id="youtubeUrl" 
+                       placeholder="Paste a YouTube lecture URL..." 
+                       value="https://www.youtube.com/watch?v=p_k_y1-m_l0">
+                <button id="processBtn">Generate Transcript & Summary</button>
+            </div>
+            
+            <div class="loader" id="loader">
+                <p>AI is thinking... This may take a moment.</p>
+            </div>
+
+            <div class="results-container" id="results-container" style="display: none;">
+                <div id="highlights-container">
+                    <h3>Key Takeaways</h3>
+                    <ul id="highlights-list"></ul>
+                </div>
+                <hr>
+                <div>
+                    <h3>📜 Transcript</h3>
+                    <div id="transcript-container"></div>
+                </div>
+            </div>
+        </section>
+    </div>
+
+    <!-- YouTube Iframe Player API -->
+    <script src="https://www.youtube.com/iframe_api"></script>
+    <!-- Your custom JavaScript file -->
+    <script src="{{ url_for('static', filename='script.js') }}"></script>
+</body>
+</html>
+/* static/style.css */
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+
+:root {
+    --bg-color: #1a1a1d;
+    --primary-color: #27272b;
+    --secondary-color: #4e4e50;
+    --accent-color: #00a8e8;
+    --text-color: #f5f5f5;
+    --border-radius: 8px;
+}
+
+body {
+    font-family: 'Inter', sans-serif;
+    background-color: var(--bg-color);
+    color: var(--text-color);
+    margin: 0;
+    padding: 2rem;
+    display: flex;
+    justify-content: center;
+}
+
+.container {
+    width: 100%;
+    max-width: 1200px;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 2rem;
+}
+
+header {
+    grid-column: 1 / -1;
+    text-align: center;
+    border-bottom: 1px solid var(--secondary-color);
+    padding-bottom: 1rem;
+}
+
+header h1 {
+    color: var(--accent-color);
+    margin: 0;
+}
+
+.video-section, .ai-section {
+    background-color: var(--primary-color);
+    padding: 1.5rem;
+    border-radius: var(--border-radius);
+    display: flex;
+    flex-direction: column;
+    gap: 1.5rem; /* Increased gap */
+}
+
+#player {
+    width: 100%;
+    aspect-ratio: 16 / 9;
+    background-color: #000;
+    border-radius: var(--border-radius);
+}
+
+textarea {
+    width: 100%;
+    box-sizing: border-box;
+    background-color: var(--secondary-color);
+    border: 1px solid var(--primary-color);
+    border-radius: var(--border-radius);
+    color: var(--text-color);
+    padding: 0.75rem;
+    font-family: 'Inter', sans-serif;
+    resize: vertical;
+    min-height: 80px;
+}
+
+.input-group { display: flex; gap: 0.5rem; }
+
+input[type="text"] {
+    flex-grow: 1;
+    background-color: var(--secondary-color);
+    border: 1px solid var(--primary-color);
+    color: var(--text-color);
+    padding: 0.75rem;
+    border-radius: var(--border-radius);
+}
+
+button {
+    background-color: var(--accent-color);
+    color: white;
+    border: none;
+    padding: 0.75rem 1.5rem;
+    border-radius: var(--border-radius);
+    cursor: pointer;
+    font-weight: 600;
+    transition: background-color 0.3s ease;
+    width: 100%; /* Make buttons full-width */
+}
+.input-group button { width: auto; } /* Except in input group */
+
+button:hover { background-color: #0077b6; }
+button:disabled { background-color: var(--secondary-color); cursor: not-allowed; }
+
+.results-container { overflow-y: auto; flex-grow: 1; }
+h3 { color: var(--accent-color); margin-top: 0; border-bottom: 1px solid var(--secondary-color); padding-bottom: 0.5rem; }
+#transcript-container { background-color: var(--secondary-color); padding: 1rem; border-radius: var(--border-radius); line-height: 1.8; }
+.transcript-word { cursor: pointer; transition: background-color 0.2s, color 0.2s; padding: 2px 4px; border-radius: 4px; }
+.transcript-word:hover { background-color: var(--accent-color); color: white; }
+#highlights-container ul { list-style-type: none; padding: 0; margin: 0; }
+#highlights-container li { background-color: var(--secondary-color); padding: 0.75rem; border-radius: var(--border-radius); margin-bottom: 0.5rem; }
+.loader { display: none; text-align: center; padding: 2rem; }
+
+/* --- NEW STYLES FOR LINKED NOTES --- */
+.linked-notes-section {
+    max-height: 300px;
+    overflow-y: auto;
+    padding-right: 10px;
+}
+.linked-note-item {
+    background-color: var(--secondary-color);
+    border-radius: var(--border-radius);
+    padding: 0.75rem;
+    margin-bottom: 0.75rem;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+}
+.note-text {
+    flex-grow: 1;
+    margin-right: 1rem;
+}
+.note-timestamp {
+    background-color: var(--accent-color);
+    color: white;
+    padding: 0.3rem 0.6rem;
+    border-radius: 5px;
+    cursor: pointer;
+    font-weight: 600;
+    white-space: nowrap;
+    transition: background-color 0.2s ease;
+}
+.note-timestamp:hover {
+    background-color: #0077b6;
+}
+// static/script.js
+document.addEventListener('DOMContentLoaded', () => {
+    // --- Element References ---
+    const noteInput = document.getElementById('noteInput');
+    const addNoteBtn = document.getElementById('addNoteBtn');
+    const linkedNotesContainer = document.getElementById('linkedNotesContainer');
+    
+    const processBtn = document.getElementById('processBtn');
+    const youtubeUrlInput = document.getElementById('youtubeUrl');
+    const transcriptContainer = document.getElementById('transcript-container');
+    const highlightsList = document.getElementById('highlights-list');
+    const loader = document.getElementById('loader');
+    const resultsContainer = document.getElementById('results-container');
+    
+    // --- YouTube Player API ---
+    let player;
+    const initialVideoId = 'p_k_y1-m_l0'; // Video from your screenshot
+
+    window.onYouTubeIframeAPIReady = function() {
+        player = new YT.Player('player', {
+            height: '390',
+            width: '640',
+            videoId: initialVideoId,
+            playerVars: {
+                'playsinline': 1
+            }
+        });
+    }
+
+    // --- Core Functions ---
+    function formatTime(totalSeconds) {
+        totalSeconds = Math.floor(totalSeconds);
+        const hours = Math.floor(totalSeconds / 3600).toString().padStart(2, '0');
+        const minutes = Math.floor((totalSeconds % 3600) / 60).toString().padStart(2, '0');
+        const seconds = (totalSeconds % 60).toString().padStart(2, '0');
+        return `${hours}:${minutes}:${seconds}`;
+    }
+    
+    // --- Event Listeners ---
+
+    // === ADD NOTE WITH TIMESTAMP (NEW FEATURE) ===
+    addNoteBtn.addEventListener('click', () => {
+        const noteText = noteInput.value.trim();
+        if (noteText === '') {
+            alert('Please write a note first.');
+            return;
+        }
+
+        // Get current time from the YouTube player
+        const currentTime = player.getCurrentTime(); 
+        
+        // Create the note element
+        const noteElement = document.createElement('div');
+        noteElement.className = 'linked-note-item';
+        
+        const textElement = document.createElement('span');
+        textElement.className = 'note-text';
+        textElement.textContent = noteText;
+        
+        const timestampElement = document.createElement('span');
+        timestampElement.className = 'note-timestamp';
+        timestampElement.textContent = formatTime(currentTime);
+        
+        // Make the timestamp clickable to jump to the video time
+        timestampElement.addEventListener('click', () => {
+            player.seekTo(currentTime, true); // Seek to the exact second
+            player.playVideo();
+        });
+        
+        noteElement.appendChild(textElement);
+        noteElement.appendChild(timestampElement);
+        linkedNotesContainer.appendChild(noteElement);
+        
+        // Clear the input for the next note
+        noteInput.value = '';
+    });
+
+    // === AI PROCESSING (EXISTING FEATURE) ===
+    processBtn.addEventListener('click', async () => {
+        // ... (The AI processing logic remains exactly the same as before) ...
+        const video_url = youtubeUrlInput.value.trim();
+        if (!video_url) {
+            alert('Please enter a YouTube URL.');
+            return;
+        }
+
+        processBtn.disabled = true;
+        processBtn.textContent = 'Processing...';
+        loader.style.display = 'block';
+        resultsContainer.style.display = 'none';
+
+        try {
+            const response = await fetch('/process_video', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ video_url })
+            });
+            if (!response.ok) throw new Error((await response.json()).error);
+            const data = await response.json();
+
+            transcriptContainer.innerHTML = '';
+            if (data.words && data.words.length > 0) {
+                data.words.forEach(word => {
+                    const span = document.createElement('span');
+                    span.textContent = word.text + ' ';
+                    span.className = 'transcript-word';
+                    const startTimeInSeconds = word.start / 1000;
+                    span.addEventListener('click', () => {
+                        player.seekTo(startTimeInSeconds, true);
+                        player.playVideo();
+                    });
+                    transcriptContainer.appendChild(span);
+                });
+            }
+
+            highlightsList.innerHTML = '';
+            if (data.highlights && data.highlights.length > 0) {
+                data.highlights.forEach(text => {
+                    const li = document.createElement('li');
+                    li.textContent = text;
+                    highlightsList.appendChild(li);
+                });
+            }
+        } catch (error) {
+            alert('An error occurred: ' + error.message);
+        } finally {
+            processBtn.disabled = false;
+            processBtn.textContent = 'Generate Transcript & Summary';
+            loader.style.display = 'none';
+            resultsContainer.style.display = 'block';
+        }
+    });
+});
+<!-- templates/index.html -->
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CogniLecture - AI Video Notes</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>CogniLecture</h1>
+            <p>Your intelligent video learning assistant.</p>
+        </header>
+
+        <section class="video-section">
+            <!-- This div will be replaced by the YouTube Player by script.js -->
+            <div id="player"></div>
+
+            <div class="note-taking-area">
+                <h3>Take Your Notes Here</h3>
+                <textarea id="noteInput" placeholder="Write your note..."></textarea>
+                <button id="addNoteBtn">Add Note with Timestamp</button>
+            </div>
+            
+            <div class="linked-notes-section">
+                <h3>🔗 Linked Notes</h3>
+                <div id="linkedNotesContainer">
+                    <!-- Your timestamped notes will appear here -->
+                </div>
+            </div>
+        </section>
+
+        <section class="ai-section">
+            <h3>🤖 AI Smart Notes</h3>
+            <div class="input-group">
+                 <!-- 
+                    CHANGE 1: The input value is now the Dr. Binocs video URL.
+                 -->
+                <input type="text" 
+                       id="youtubeUrl" 
+                       placeholder="Paste a YouTube lecture URL..." 
+                       value="https://www.youtube.com/watch?v=g34-4-28-gU">
+                <button id="processBtn">Generate Transcript & Summary</button>
+            </div>
+            
+            <div class="loader" id="loader">
+                <p>AI is thinking... This may take a moment.</p>
+            </div>
+
+            <div class="results-container" id="results-container" style="display: none;">
+                <div id="highlights-container">
+                    <h3>Key Takeaways</h3>
+                    <ul id="highlights-list"></ul>
+                </div>
+                <hr>
+                <div>
+                    <h3>📜 Transcript</h3>
+                    <div id="transcript-container"></div>
+                </div>
+            </div>
+        </section>
+    </div>
+
+    <!-- YouTube Iframe Player API -->
+    <script src="https://www.youtube.com/iframe_api"></script>
+    <!-- Your custom JavaScript file -->
+    <script src="{{ url_for('static', filename='script.js') }}"></script>
+</body>
+</html>
+// static/script.js
+document.addEventListener('DOMContentLoaded', () => {
+    // --- Element References ---
+    const noteInput = document.getElementById('noteInput');
+    const addNoteBtn = document.getElementById('addNoteBtn');
+    const linkedNotesContainer = document.getElementById('linkedNotesContainer');
+    
+    const processBtn = document.getElementById('processBtn');
+    const youtubeUrlInput = document.getElementById('youtubeUrl');
+    const transcriptContainer = document.getElementById('transcript-container');
+    const highlightsList = document.getElementById('highlights-list');
+    const loader = document.getElementById('loader');
+    const resultsContainer = document.getElementById('results-container');
+    
+    // --- YouTube Player API ---
+    let player;
+    
+    // --- CHANGE 2: The initial video ID is now for the Dr. Binocs video. ---
+    const initialVideoId = 'g34-4-28-gU'; 
+
+    window.onYouTubeIframeAPIReady = function() {
+        player = new YT.Player('player', {
+            height: '390',
+            width: '640',
+            videoId: initialVideoId,
+            playerVars: {
+                'playsinline': 1
+            }
+        });
+    }
+
+    // --- Core Functions ---
+    function formatTime(totalSeconds) {
+        totalSeconds = Math.floor(totalSeconds);
+        const hours = Math.floor(totalSeconds / 3600).toString().padStart(2, '0');
+        const minutes = Math.floor((totalSeconds % 3600) / 60).toString().padStart(2, '0');
+        const seconds = (totalSeconds % 60).toString().padStart(2, '0');
+        return `${hours}:${minutes}:${seconds}`;
+    }
+    
+    // --- Event Listeners ---
+
+    // === ADD NOTE WITH TIMESTAMP ===
+    addNoteBtn.addEventListener('click', () => {
+        const noteText = noteInput.value.trim();
+        if (noteText === '') {
+            alert('Please write a note first.');
+            return;
+        }
+
+        const currentTime = player.getCurrentTime(); 
+        
+        const noteElement = document.createElement('div');
+        noteElement.className = 'linked-note-item';
+        
+        const textElement = document.createElement('span');
+        textElement.className = 'note-text';
+        textElement.textContent = noteText;
+        
+        const timestampElement = document.createElement('span');
+        timestampElement.className = 'note-timestamp';
+        timestampElement.textContent = formatTime(currentTime);
+        
+        timestampElement.addEventListener('click', () => {
+            player.seekTo(currentTime, true);
+            player.playVideo();
+        });
+        
+        noteElement.appendChild(textElement);
+        noteElement.appendChild(timestampElement);
+        linkedNotesContainer.appendChild(noteElement);
+        
+        noteInput.value = '';
+    });
+
+    // === AI PROCESSING ===
+    processBtn.addEventListener('click', async () => {
+        const video_url = youtubeUrlInput.value.trim();
+        if (!video_url) {
+            alert('Please enter a YouTube URL.');
+            return;
+        }
+
+        processBtn.disabled = true;
+        processBtn.textContent = 'Processing...';
+        loader.style.display = 'block';
+        resultsContainer.style.display = 'none';
+
+        try {
+            const response = await fetch('/process_video', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ video_url })
+            });
+            if (!response.ok) throw new Error((await response.json()).error);
+            const data = await response.json();
+
+            transcriptContainer.innerHTML = '';
+            if (data.words && data.words.length > 0) {
+                data.words.forEach(word => {
+                    const span = document.createElement('span');
+                    span.textContent = word.text + ' ';
+                    span.className = 'transcript-word';
+                    const startTimeInSeconds = word.start / 1000;
+                    span.addEventListener('click', () => {
+                        player.seekTo(startTimeInSeconds, true);
+                        player.playVideo();
+                    });
+                    transcriptContainer.appendChild(span);
+                });
+            }
+
+            highlightsList.innerHTML = '';
+            if (data.highlights && data.highlights.length > 0) {
+                data.highlights.forEach(text => {
+                    const li = document.createElement('li');
+                    li.textContent = text;
+                    highlightsList.appendChild(li);
+                });
+            }
+        } catch (error) {
+            alert('An error occurred: ' + error.message);
+        } finally {
+            processBtn.disabled = false;
+            processBtn.textContent = 'Generate Transcript & Summary';
+            loader.style.display = 'none';
+            resultsContainer.style.display = 'block';
+        }
+    });
+});
+<h2>Transcript</h2>
+<div id="video-transcript">
+  <p>
+    <!-- Example transcript text. Replace this with your actual transcript. -->
+    Welcome to the Number System ONE SHOT class for Class 9 Maths. In this video, we will cover the basics of the number system, including rational and irrational numbers, integers, and real numbers. Let's begin with the definition of natural numbers...
+    <!-- Add more transcript paragraphs as needed -->
+  </p>
+</div>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>YouTube Video Embed</title>
+</head>
+<body style="text-align: center;">
+
+  <h2>Embedded YouTube Video</h2>
+
+  <!-- YouTube Embed -->
+  <iframe width="560" height="315" 
+    src="https://www.youtube.com/embed/ndDpjT0_IM0" 
+    title="YouTube video player" 
+    frameborder="0" 
+    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" 
+    allowfullscreen>
+  </iframe>
+
+</body>
+</html>
